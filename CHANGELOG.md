@@ -5,6 +5,10 @@ Notable changes to the ops-toolkit. Newest first.
 This file starts on 2026-08-15. Earlier history is in the git log; the reorganization
 that produced the current layout is described in the README under "What Changed".
 
+## 2026-12-23
+
+- New `docs/templates/`: change cutover runbook (doubles as the change request), incident postmortem, unplanned interruption notice, and server build standard, written fresh as generic IT operations templates and indexed in `docs/README.md`.
+
 ## 2026-11-18
 
 ### Changed: thunderbird dependency bump

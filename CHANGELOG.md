@@ -23,7 +23,7 @@ that produced the current layout is described in the README under "What Changed"
   required `-RetentionDays` (1 to 3650), locally or on `-ComputerName`. Site log directories come from IIS
   configuration (site, then siteDefaults, then the stock path); `-LogDirectory` covers hosts whose configuration
   cannot be read. Drive roots, system directories and reparse points are refused, every file is rechecked at
-  deletion, and nothing recurses or removes a directory. `-WhatIf` and one confirmation per log directory; plan,
+  deletion, and nothing recurses or removes a directory. A host where no `-LogDirectory` value resolves is NotRun. `-WhatIf` and one confirmation per log directory; plan,
   state, directories, hosts and reclaimed-by-site reports. Deletion cannot be undone and there is no rollback.
 - Not verified: no real IIS host was available. Discovery ran only against `FakeWebAdministration` (which gained
   log directory and site id reads), and the HTTPERR folder is derived as `<ErrorLoggingDir>\HTTPERR`.

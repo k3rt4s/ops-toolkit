@@ -436,7 +436,7 @@ Describe 'Invoke-IisLogRetention on a host without IIS' {
         $case.Summary.ComputersRequested | Should -Be 1
         $case.Summary.ComputersCompleted | Should -Be 0
         $case.Summary.ComputersNotRun | Should -Be 1
-        @($case.Summary.NotRunComputers).Count | Should -Be 1
+        @($case.Summary.NotRunComputers | Where-Object { $_ }).Count | Should -Be 1
         $hosts = Read-Report -RunDirectory $case.RunDirectory -Name 'hosts'
         $hosts[0].Status | Should -Be 'NotRun'
         $hosts[0].Note | Should -Match 'IIS configuration could not be read'

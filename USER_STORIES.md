@@ -680,7 +680,7 @@ Acceptance criteria:
 
 ### Story: Keep IIS log folders from filling the disk
 
-As an IT administrator, I want IIS and HTTP.sys log files older than a chosen window removed safely and with a
+As an IT administrator, I want IIS W3C, FTP and HTTP.sys error log files older than a chosen window removed safely and with a
 record, so that a busy web server does not run its volume out of space and I can show what was deleted.
 
 Status: shipped 2026-12-24 (`scripts/iis/Invoke-IisLogRetention.ps1`)

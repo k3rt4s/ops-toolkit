@@ -238,7 +238,7 @@ function ConvertFrom-ServiceFailureAction {
     $reset = [BitConverter]::ToUInt32($Bytes, 0)
     $count = [BitConverter]::ToUInt32($Bytes, 12)
     $offset = [BitConverter]::ToUInt32($Bytes, 16)
-    if ($count -gt 64 -or ([uint64]$offset + 8 * [uint64]$count) -gt [uint64]$Bytes.Length) {
+    if ($count -gt 64 -or ($count -gt 0 -and $offset -lt 20) -or ([uint64]$offset + 8 * [uint64]$count) -gt [uint64]$Bytes.Length) {
         $result.Note = 'FailureActions value is inconsistent and was not parsed.'
         return $result
     }

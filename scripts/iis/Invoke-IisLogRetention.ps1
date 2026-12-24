@@ -532,7 +532,13 @@ function Get-LogOverrideTarget {
         }
         $leaf = Split-Path -Path $path -Leaf
         if ($leaf -match '^(W3SVC|FTPSVC)\d+$') {
-            $targets.Add([pscustomobject]@{ Site = $leaf; Kind = $Matches[1]; Root = (Split-Path -Path $path -Parent); Directory = $path })
+            $kind = $Matches[1]
+            if (-not (Test-Path -LiteralPath $path -PathType Container)) {
+                $notes.Add("Log directory '$path' does not exist on this host; skipped.")
+                continue
+            }
+            # The named folder is its own root: its parent may be a drive root, which would be refused.
+            $targets.Add([pscustomobject]@{ Site = $leaf; Kind = $kind; Root = $path; Directory = $path })
             continue
         }
         if (-not (Test-Path -LiteralPath $path -PathType Container)) {
@@ -628,7 +634,7 @@ function Get-LogRetentionHostPlan {
 
     .DESCRIPTION
     Status is Completed, or NotRun with a note when IIS cannot be read and no -LogDirectory override
-    was given. A NotRun host deletes nothing and is never reported as a host with nothing to delete.
+    was given, or when no -LogDirectory value resolves to a log folder. A NotRun host deletes nothing and is never reported as a host with nothing to delete.
     #>
     [CmdletBinding()]
     param(
@@ -656,6 +662,18 @@ function Get-LogRetentionHostPlan {
         $found = Get-LogOverrideTarget -LogDirectory $override
         foreach ($t in @($found.Target)) { $targets.Add($t) }
         foreach ($n in @($found.Note)) { $notes.Add($n) }
+        $existing = @($override | Where-Object {
+                $candidate = ConvertTo-LogDirectoryPath -Raw $_
+                $candidate -and (Test-Path -LiteralPath $candidate -PathType Container)
+            })
+        if ($existing.Count -eq 0) {
+            return [pscustomobject]@{
+                Status = 'NotRun'
+                Note = "No -LogDirectory value resolved to a log folder, so nothing was scanned or deleted. $($notes -join ' ')".Trim()
+                Directories = @()
+                Files = @()
+            }
+        }
     } else {
         try {
             $found = Get-IisLogTarget

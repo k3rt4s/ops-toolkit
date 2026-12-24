@@ -415,6 +415,28 @@ Describe 'Get-LogRetentionHostPlan with a -LogDirectory override' {
         @($plan.Files).Count | Should -Be 1
     }
 
+    It 'makes a directly named W3SVC folder its own root, so a drive-root parent is not refused' {
+        $folder = Join-Path $TestDrive 'plan-own-root\W3SVC4'
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        $found = Get-LogOverrideTarget -LogDirectory @($folder)
+        @($found.Target).Count | Should -Be 1
+        $found.Target[0].Root | Should -Be $found.Target[0].Directory
+        $found.Target[0].Kind | Should -Be 'W3SVC'
+    }
+
+    It 'notes a directly named W3SVC folder that does not exist instead of planning it' {
+        $found = Get-LogOverrideTarget -LogDirectory @((Join-Path $TestDrive 'plan-absent\W3SVC9'))
+        @($found.Target).Count | Should -Be 0
+        @($found.Note)[0] | Should -Match 'does not exist'
+    }
+
+    It 'reports NotRun when no -LogDirectory value resolves to a log folder' {
+        $plan = Get-LogRetentionHostPlan -CutoffUtc ((Get-Date).ToUniversalTime().AddDays(-30)) -LogDirectory @((Join-Path $TestDrive 'plan-nowhere')) -HttpErrLogDirectory (Join-Path $TestDrive 'plan-nowhere-httperr')
+        $plan.Status | Should -Be 'NotRun'
+        $plan.Note | Should -Match 'nothing was scanned or deleted'
+        @($plan.Files).Count | Should -Be 0
+    }
+
     It 'scans the HTTPERR folder when one is given and reports an empty host as Completed' {
         $root = Join-Path $TestDrive 'plan-empty'
         New-Item -ItemType Directory -Path $root -Force | Out-Null

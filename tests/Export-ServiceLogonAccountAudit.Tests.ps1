@@ -151,6 +151,14 @@ Describe 'ConvertFrom-ServiceFailureAction' {
         $result.Configured | Should -BeFalse
         $result.Note | Should -Match 'inconsistent'
     }
+
+    It 'reports an action array offset pointing into the header as not configured with a note' {
+        $bytes = Get-FailureActionBlob -Action @(, @(1, 1000))
+        $bytes[16] = 4
+        $result = ConvertFrom-ServiceFailureAction -Bytes $bytes
+        $result.Configured | Should -BeFalse
+        $result.Note | Should -Match 'inconsistent'
+    }
 }
 
 Describe 'Export-ServiceLogonAccountAudit script runs' {

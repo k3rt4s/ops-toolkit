@@ -633,7 +633,7 @@ per `ai_development/docs/board-scoring.md`.
   the evidence pack's comma-joined list contract (`ConvertTo-OpsSplitList`). An unreadable
   host is reported `NotRun`, never as a host with zero findings. Optional follow-up flag:
   domain accounts that are gMSA candidates. Reads only; changes nothing.
-- Shipped 2026-12-24 as `scripts\iis\Invoke-IisLogRetention.ps1`; unverified on a real IIS host. `iis-log-retention`: delete IIS W3C and HTTPERR log files older than a validated
+- Shipped 2026-12-24 as `scripts\iis\Invoke-IisLogRetention.ps1`; unverified on a real IIS host. `iis-log-retention`: delete IIS W3C, FTP and HTTPERR log files older than a validated
   `-RetentionDays` (minimum 1), locally or on `-ComputerName`. Each site's log directory is
   read from its IIS configuration rather than assumed to be the default `inetpub` path, and
   only `*.log` files inside those directories are touched. Supports `-WhatIf`, writes

@@ -7,6 +7,14 @@ that produced the current layout is described in the README under "What Changed"
 
 ## 2026-12-24
 
+### Added: four IT operations templates
+
+- `docs\templates\outage-and-incident-log.md`, `certificate-tracker.md`, `end-user-change-notice.md` and
+  `hardware-refresh-tracker.md` add a running outage log with severity scale and monthly review, a certificate
+  inventory layout with alert thresholds and a no-secrets rule, an end-user change notice with reminder and day-of
+  emails, and a hardware refresh program with policy, forecast and data wipe record. Placeholders only. Listed in
+  `docs\templates\README.md`.
+
 ### Added: service logon account audit
 
 - `scripts\it-operations\windows-hardening\Export-ServiceLogonAccountAudit.ps1` reports every Win32 service with its

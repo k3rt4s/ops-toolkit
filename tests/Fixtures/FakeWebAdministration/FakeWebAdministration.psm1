@@ -16,6 +16,11 @@ Instructions:
 - Set OPSTOOLKIT_TEST_IIS_HSTS to a JSON object keyed by site name holding the native
   hsts attributes (enabled, max-age, includeSubDomains, redirectHttpToHttps). Absent attributes read
   false or 0. "unsupported" works as for removeServerHeader (IIS before 10 version 1709).
+- Set OPSTOOLKIT_TEST_IIS_LOGDIR to a JSON object keyed by site name (and siteDefaults for
+  the server-wide default) holding each logFile directory, and OPSTOOLKIT_TEST_IIS_SITEIDS
+  to a JSON object keyed by site name holding the numeric site id. Both read empty when unset.
+- Set OPSTOOLKIT_TEST_IIS_FAIL_IMPORT to any value to make the import throw, as it does on a
+  host without IIS.
 - Set OPSTOOLKIT_TEST_MUTATION_LOG to record attempted configuration writes. Writes
   at MACHINE/WEBROOT/APPHOST record the site named in the filter's [@name='...'].
 - Add a cmdlet here only when a script under test actually calls it, and make it
@@ -42,6 +47,12 @@ Active test fixture kept in the reorganized ops-toolkit repo.
 #>
 
 Set-StrictMode -Version 3.0
+
+# A host with no IIS fails the import. OPSTOOLKIT_TEST_IIS_FAIL_IMPORT reproduces that, so a
+# script's missing-IIS path can be exercised on a machine that has the stand-in staged.
+if ($env:OPSTOOLKIT_TEST_IIS_FAIL_IMPORT) {
+    throw 'WebAdministration could not be loaded (test fixture: OPSTOOLKIT_TEST_IIS_FAIL_IMPORT is set).'
+}
 
 # The drive root lives inside the staged module directory, so the caller removing that
 # directory removes this too. A separate temp directory would survive every run and
@@ -129,11 +140,43 @@ function Get-FakeIisSiteSetting {
     [pscustomobject]@{ Supported = $true; Value = $match.Value }
 }
 
+function Get-FakeIisJsonValue {
+    <#
+    .SYNOPSIS
+    Read one key from a JSON object held in a fixture variable, or null when unset or absent.
+    #>
+    param([string]$EnvName, [string]$Key)
+
+    $raw = [Environment]::GetEnvironmentVariable($EnvName)
+    if (-not $raw) { return $null }
+
+    $match = ($raw | ConvertFrom-Json).PSObject.Properties | Where-Object { $_.Name -eq $Key }
+    if (-not $match) { return $null }
+    $match.Value
+}
+
 function Get-WebConfigurationProperty {
     [CmdletBinding()]
     param(
         [Parameter()]$PSPath, [Parameter()]$Filter, [Parameter()]$Name, [Parameter()]$Location
     )
+
+    # Log file directory: OPSTOOLKIT_TEST_IIS_LOGDIR is a JSON object keyed by site name,
+    # with the key siteDefaults for the server-wide default. A site or default with no key
+    # reads empty, as an unset attribute does. The real cmdlet returns a plain string here.
+    if ([string]$Filter -match '/logFile$' -and [string]$Name -eq 'directory') {
+        $key = 'siteDefaults'
+        if ([string]$Filter -match "/site\[@name='([^']*)'\]/logFile$") { $key = $Matches[1] }
+        return (Get-FakeIisJsonValue -EnvName 'OPSTOOLKIT_TEST_IIS_LOGDIR' -Key $key)
+    }
+
+    # Site id: OPSTOOLKIT_TEST_IIS_SITEIDS is a JSON object keyed by site name. The result is
+    # shaped like the ConfigurationAttribute the real cmdlet returns for a non-string value.
+    if ([string]$Filter -match "/sites/site\[@name='([^']*)'\]$" -and [string]$Name -eq 'id') {
+        $siteId = Get-FakeIisJsonValue -EnvName 'OPSTOOLKIT_TEST_IIS_SITEIDS' -Key $Matches[1]
+        if ($null -eq $siteId) { return $null }
+        return [pscustomobject]@{ Value = $siteId }
+    }
 
     if ([string]$Filter -match 'customFields') {
         if (-not $env:OPSTOOLKIT_TEST_IIS_LOGFIELDS) { return @() }

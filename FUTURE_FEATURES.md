@@ -617,3 +617,32 @@ Source: Flare "How Information Stealers Work" talk, YouTube FmF8cjViSlI.
 - Internal MCP servers in Go with the tool-ladder pattern; treat agent-reachable endpoints as new unvetted employees, least-privilege scopes and deterministic gates on mutating verbs. Source: Infosec Age of AI Summit 2026, talks 11 and AMA, digest_infosec_age_of_ai_summit_2026.md. Cut from the OpsToolkit scored index on 2026-09-08 because it belongs to framework or internal tooling material, not this repo.
 - EDR coverage differential hunt, diff EDR endpoint count vs inventory vs AD vs IP space, as a coverage-gap-report script. Source: Threat Hunting Summit 2026, Hartman 04:10:20-04:12:00, digest_threat_hunting_summit_2026.md. Covered: this is what `Export-CoverageReconciliation.ps1` and the Defender device collector shipped on 2026-08-17 already do, so it is not indexed as unshipped work.
 - RITA-style network hygiene self-audit (direct-IP HTTP, abnormal subdomain-count DNS). Source: Threat Hunting Summit 2026, Kidane 03:44:00-03:50:00, digest_threat_hunting_summit_2026.md. Cut from the OpsToolkit scored index on 2026-09-08 because it requires a time-series network event stream, outside this repo's point-in-time reporting scope.
+
+## Ingested 2026-12-23: legacy operations script review
+
+Two ideas from a review of old Windows server administration scripts. Nothing from the source
+is reused; both are to be built from scratch to this repo's script standards. Not yet scored
+per `ai_development/docs/board-scoring.md`.
+
+- `svc-logon-audit`: a report-only audit of Windows services that run as a named account
+  rather than LocalSystem, LocalService, NetworkService, a virtual service account or a gMSA.
+  Per service: name, display name, start mode, state, logon account, account type (domain,
+  local, managed, built-in), and the configured recovery actions. Named-account services are
+  where a password never rotates, where Kerberoastable SPNs live, and what breaks when an
+  account is disabled, and today nothing in the repo reads them. Takes `-ComputerName` and
+  the evidence pack's comma-joined list contract (`ConvertTo-OpsSplitList`). An unreadable
+  host is reported `NotRun`, never as a host with zero findings. Optional follow-up flag:
+  domain accounts that are gMSA candidates. Reads only; changes nothing.
+- `iis-log-retention`: delete IIS W3C and HTTPERR log files older than a validated
+  `-RetentionDays` (minimum 1), locally or on `-ComputerName`. Each site's log directory is
+  read from its IIS configuration rather than assumed to be the default `inetpub` path, and
+  only `*.log` files inside those directories are touched. Supports `-WhatIf`, writes
+  plan/state reports with the bytes reclaimed per site, and refuses a directory that resolves
+  outside the configured log roots. Deleted logs cannot be restored, so the plan report is
+  the record and there is no rollback; the help says so. A natural fit as a target inside
+  `Invoke-DiskSpaceReclaim.ps1` or as its own script, to decide at pickup.
+- `server-svc-baseline`: a role-aware service-reduction baseline for Windows Server, rebuilt from
+  scratch: disable services a server role does not need (for example Print Spooler where the print
+  server role is absent, consumer and device services), skip any service with dependents, record
+  each prior start type for rollback, and support `-WhatIf`. Backlogged, not scheduled, on Jon's
+  decision 2026-12-23: there is no Windows Server test host yet, so it would ship unverified.

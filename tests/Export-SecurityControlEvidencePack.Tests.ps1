@@ -501,7 +501,7 @@ Describe 'Every script declaring [string[]]$ComputerName splits it when bound' {
         $declaringScripts = @(Get-ChildItem -Path $scriptsRoot -Filter '*.ps1' -Recurse |
                 Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match '\[string\[\]\]\s*\$ComputerName\b' })
 
-        $declaringScripts.Count | Should -Be 10
+        $declaringScripts.Count | Should -Be 11
 
         $missing = @($declaringScripts | Where-Object {
                 $text = Get-Content -LiteralPath $_.FullName -Raw

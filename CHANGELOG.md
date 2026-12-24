@@ -5,6 +5,33 @@ Notable changes to the ops-toolkit. Newest first.
 This file starts on 2026-08-15. Earlier history is in the git log; the reorganization
 that produced the current layout is described in the README under "What Changed".
 
+## 2026-12-24
+
+### Added: service logon account audit
+
+- `scripts\it-operations\windows-hardening\Export-ServiceLogonAccountAudit.ps1` reports every Win32 service with its
+  logon account classified as LocalSystem, LocalService, NetworkService, VirtualAccount, ManagedServiceAccount,
+  DomainAccount, LocalAccount or Unknown, flags domain and local accounts as named, and parses recovery actions from
+  the `FailureActions` registry value. Only the executable is reported, never its arguments. `-NamedAccountOnly` and
+  `-ComputerName`; a host that cannot be read or returns no services is NotRun. Read-only.
+- Verified: a local unelevated run read 333 services, matching `Win32_Service`. Not verified: a real remote host.
+  The optional gMSA-candidate flag from the backlog text is not built.
+
+### Added: IIS log retention
+
+- `scripts\iis\Invoke-IisLogRetention.ps1` deletes IIS W3C, FTP and HTTPERR `.log` files last written before a
+  required `-RetentionDays` (1 to 3650), locally or on `-ComputerName`. Site log directories come from IIS
+  configuration (site, then siteDefaults, then the stock path); `-LogDirectory` covers hosts whose configuration
+  cannot be read. Drive roots, system directories and reparse points are refused, every file is rechecked at
+  deletion, and nothing recurses or removes a directory. `-WhatIf` and one confirmation per log directory; plan,
+  state, directories, hosts and reclaimed-by-site reports. Deletion cannot be undone and there is no rollback.
+- Not verified: no real IIS host was available. Discovery ran only against `FakeWebAdministration` (which gained
+  log directory and site id reads), and the HTTPERR folder is derived as `<ErrorLoggingDir>\HTTPERR`.
+
+### Changed: ComputerName split-contract count
+
+- The evidence-pack test that pins the number of scripts declaring `[string[]]$ComputerName` moves from 10 to 12.
+
 ## 2026-11-18
 
 ### Changed: thunderbird dependency bump

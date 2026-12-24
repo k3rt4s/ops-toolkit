@@ -329,6 +329,23 @@ Acceptance criteria:
   is formed, Then it is NeedsAttention rather than Managed.
 - Given any run, Then no password value is read or written.
 
+### Story: Find services running as named accounts
+
+As an IT administrator, I want every Windows service listed with its logon account, so that I can find
+services running as named domain or local accounts whose passwords never rotate.
+
+Status: shipped 2026-12-24 (`scripts/it-operations/windows-hardening/Export-ServiceLogonAccountAudit.ps1`)
+
+Acceptance criteria:
+
+- Given a service, When it is reported, Then it carries account, account type, start mode, state, executable
+  (never its arguments) and recovery actions.
+- Given a domain or local account, When it is classified, Then it is flagged NamedAccount; built-in, virtual and
+  managed accounts are not, and an empty logon name is Unknown rather than safe.
+- Given a host that cannot be read or returns no services, When the run ends, Then it is NotRun with the reason,
+  never a host with zero findings.
+- Given any run, Then nothing on any machine is changed.
+
 ## Epic: Certificate lifecycle
 
 ### Story: Find expiring certificates wherever they hide
@@ -658,6 +675,25 @@ Acceptance criteria:
   is ambiguous.
 - Given a manifest declares a function the module does not export, When
   `Invoke-RepoValidation.ps1` runs, Then the module gate fails.
+
+## Epic: Web server log hygiene
+
+### Story: Keep IIS log folders from filling the disk
+
+As an IT administrator, I want IIS and HTTP.sys log files older than a chosen window removed safely and with a
+record, so that a busy web server does not run its volume out of space and I can show what was deleted.
+
+Status: shipped 2026-12-24 (`scripts/iis/Invoke-IisLogRetention.ps1`)
+
+Acceptance criteria:
+
+- Given `-WhatIf`, When the script runs, Then no file is deleted and the plan lists every candidate with size,
+  age and site.
+- Given a confirmed run, When it completes, Then exactly the `.log` files last written before the cutoff are
+  deleted, each recorded as Deleted or Failed, with bytes reclaimed per site.
+- Given a newer file, a non-`.log` file, a file in a subfolder or a directory, Then it is never deleted.
+- Given a drive root, system directory, junction or link as a target, Then it is refused and reported.
+- Given an unreachable host or one without IIS, Then it is NotRun, never a host with zero deletions.
 
 ## Cross-references
 

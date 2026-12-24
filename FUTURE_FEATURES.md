@@ -624,7 +624,7 @@ Two ideas from a review of old Windows server administration scripts. Nothing fr
 is reused; both are to be built from scratch to this repo's script standards. Not yet scored
 per `ai_development/docs/board-scoring.md`.
 
-- `svc-logon-audit`: a report-only audit of Windows services that run as a named account
+- Shipped 2026-12-24 as `Export-ServiceLogonAccountAudit.ps1` (gMSA-candidate flag not built). `svc-logon-audit`: a report-only audit of Windows services that run as a named account
   rather than LocalSystem, LocalService, NetworkService, a virtual service account or a gMSA.
   Per service: name, display name, start mode, state, logon account, account type (domain,
   local, managed, built-in), and the configured recovery actions. Named-account services are
@@ -633,7 +633,7 @@ per `ai_development/docs/board-scoring.md`.
   the evidence pack's comma-joined list contract (`ConvertTo-OpsSplitList`). An unreadable
   host is reported `NotRun`, never as a host with zero findings. Optional follow-up flag:
   domain accounts that are gMSA candidates. Reads only; changes nothing.
-- `iis-log-retention`: delete IIS W3C and HTTPERR log files older than a validated
+- Shipped 2026-12-24 as `scripts\iis\Invoke-IisLogRetention.ps1`; unverified on a real IIS host. `iis-log-retention`: delete IIS W3C and HTTPERR log files older than a validated
   `-RetentionDays` (minimum 1), locally or on `-ComputerName`. Each site's log directory is
   read from its IIS configuration rather than assumed to be the default `inetpub` path, and
   only `*.log` files inside those directories are touched. Supports `-WhatIf`, writes

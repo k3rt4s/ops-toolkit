@@ -371,6 +371,12 @@ Preview adding IIS site-default custom logging fields:
 pwsh -File .\scripts\iis\Set-IisSiteDefaultCustomLogFields.ps1 -WhatIf
 ```
 
+Preview deleting IIS W3C and HTTPERR logs last written more than 90 days ago (deletion cannot be undone):
+
+```powershell
+pwsh -File .\scripts\iis\Invoke-IisLogRetention.ps1 -RetentionDays 90 -WhatIf
+```
+
 Preview replacing IIS custom headers with the recommended preset and write a before/after review CSV:
 
 ```powershell
@@ -596,6 +602,12 @@ Report local administrator membership and whether LAPS manages the password:
 pwsh -File .\scripts\it-operations\windows-hardening\Export-LocalAdminAndLapsPosture.ps1
 ```
 
+Report every service's logon account and recovery actions, named accounts only, across two servers:
+
+```powershell
+pwsh -NoProfile -Command "& '.\scripts\it-operations\windows-hardening\Export-ServiceLogonAccountAudit.ps1' -NamedAccountOnly -ComputerName SRV01,SRV02"
+```
+
 Inventory certificate expiry across machine stores, IIS bindings, and live endpoints:
 
 ```powershell
@@ -657,6 +669,8 @@ python .\scripts\email\thunderbird\export_emails_to_parquet.py --source-dir "C:\
 | `scripts\iis\Set-IisSiteCustomHeader.ps1`                                            | Renamed and hardened single-site IIS custom header updates with safer preview and summary output.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `scripts\iis\Set-IisSiteCustomHeaderForAllSites.ps1`                                 | Renamed and hardened all-site IIS custom header updates with safer preview and summary output.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `scripts\iis\Set-IisSiteDefaultCustomLogFields.ps1`                                  | Renamed and hardened IIS site-default custom log field updates with duplicate detection and summaries.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `scripts\iis\Invoke-IisLogRetention.ps1`                                             | New: deletes IIS W3C and HTTPERR `*.log` files past a validated `-RetentionDays`, log directories read from IIS configuration, system and reparse-point targets refused, `-WhatIf`, plan/state reports, no rollback.                                                                                                                                                                                                                                                                                                                                        |
+| `scripts\it-operations\windows-hardening\Export-ServiceLogonAccountAudit.ps1`        | New: read-only audit of every service's logon account type, start mode, state, executable and recovery actions; flags named accounts; NotRun for unreadable hosts.                                                                                                                                                                                                                                                                                                                                                                                          |
 | `scripts\iis\Set-IisRecommendedSecurityHeaders.ps1`                                  | Hardened the IIS security header preset with validation, replacement review reports, and summary output.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `scripts\microsoft-365\Export-M365DistributionGroupMessageTraceUsage.ps1`            | Hardened Exchange Online distribution group usage reporting with `Get-MessageTraceV2`, 10-day query windows, continuation keys, CSV/JSON outputs, and summaries.                                                                                                                                                                                                                                                                                                                                                                                            |
 | `scripts\it-operations\utilities\Join-ApplicationsWithEndpointSites.ps1`             | Rebuilt CSV join utility with configurable join columns, case handling, matched/unmatched reports, duplicate-key summaries, and output paths under reports.                                                                                                                                                                                                                                                                                                                                                                                                 |

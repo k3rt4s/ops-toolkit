@@ -7,6 +7,7 @@ Runnable automation lives under this folder, grouped by platform or operational 
 - `active-directory/` - AD inventory and notification scripts.
 - `azure/` - Azure and Azure CLI automation.
 - `certificates/` - Certificate expiry across stores, IIS bindings, and TLS endpoints.
+- `email/` - Thunderbird MBOX extraction and Parquet export scripts.
 - `entra/` - Microsoft Entra ID identity reporting through Microsoft Graph.
 - `iis/` - IIS configuration and HTTP response header scripts.
 - `it-operations/` - Endpoint administration, printers, user context, cleanup, OS lifecycle, windows-hardening, and utilities helpers.

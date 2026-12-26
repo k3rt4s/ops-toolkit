@@ -1,6 +1,6 @@
 # ELK Lab
 
-This folder contains ELK/DVWA lab and class materials. The scripts are lab-only setup helpers for disposable Ubuntu/Debian hosts and are not production deployment automation.
+ELK/DVWA lab and class materials. The scripts are lab-only setup helpers for disposable Ubuntu/Debian hosts and are not production deployment automation.
 
 ## Scripts
 

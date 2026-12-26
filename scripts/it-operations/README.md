@@ -1,6 +1,6 @@
 # IT Operations Scripts
 
-This folder contains active endpoint and general IT operations scripts for the ops-toolkit repo.
+Active endpoint and general IT operations scripts for the ops-toolkit repo.
 
 ## Contents
 

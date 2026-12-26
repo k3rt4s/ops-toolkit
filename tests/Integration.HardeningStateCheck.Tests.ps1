@@ -876,7 +876,7 @@ Describe 'ServerServiceBaseline target' {
             $facts = ($factsLine -replace "^.*?= '", '' -replace "'\s*$", '') | ConvertFrom-Json -AsHashtable
             $facts.ProductType = $ProductType
             if ($RolesUnread) { $facts.InstalledRoles = 'error' } else { $facts.InstalledRoles = @($Role) }
-            $hostSetup = "`n$dsregLine`n`$env:OPSTOOLKIT_TEST_HOSTFACTS = '$(ConvertTo-Json -InputObject $facts -Compress)'`n"
+            $hostSetup = "`n$dsregLine`n`$env:OPSTOOLKIT_TEST_HOSTFACTS = '$(ConvertTo-Json -InputObject $facts -Depth 6 -Compress)'`n"
 
             $json = (ConvertTo-Json -InputObject @($Service | ForEach-Object { $_ }) -Depth 6 -Compress) -replace "'", "''"
             $serviceSetup = @'
@@ -965,7 +965,7 @@ function Get-Service {
             $run.Summary.Passed | Should -BeTrue
         }
 
-        It 'is ReportOnly for a service skipped because a live dependent is not Disabled, and Disabled dependents do not block' {
+        It 'is ReportOnly for a service skipped because a live dependent is not Disabled' {
             $live = New-Svc -Name 'lfsvc' -Dependent @(@{ Name = 'SomeLiveDependent'; Start = 'Manual' })
             $run = Invoke-ServiceChecker -FailOnDrift -Item (Get-BaselineItem -Service (@(Get-FillerService) + @($live)))
             (Get-Row -Run $run -Setting 'lfsvc').State | Should -Be 'ReportOnly'

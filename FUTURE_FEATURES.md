@@ -648,4 +648,4 @@ per `ai_development/docs/board-scoring.md`.
   decision 2026-12-23: there is no Windows Server test host yet, so it would ship unverified.
 - Shipped 2026-12-26 as checker target `ServerServiceBaseline`, also in the evidence pack. `server-svc-baseline-check`: teach `Test-WindowsHardeningState.ps1` the `server-service-baseline` plan prefix
   as a thirteenth target, so the checker and the evidence pack's CFG-01 grade a server's service baseline.
-  Left out of the 2026-12-26 build on Jon's decision to ship the script standalone first.
+  Built after the script, on Jon's 2026-12-26 decision to ship the script standalone first.

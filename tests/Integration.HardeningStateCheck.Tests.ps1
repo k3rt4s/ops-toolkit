@@ -17,7 +17,7 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'TestHelpers.psm1') -Force
     Import-ReportingModule
     Import-ScriptFunction -RelativePath 'scripts\it-operations\windows-hardening\Test-WindowsHardeningState.ps1' `
-        -FunctionName 'Get-HardeningStateVerdict', 'Get-WdacDeployVerdict', 'Get-LegacyRowState'
+        -FunctionName 'Get-HardeningStateVerdict', 'Get-WdacDeployVerdict', 'Get-LegacyRowState', 'Get-ServerServiceBaselineVerdict'
 
     $script:workRoot = Join-Path ([System.IO.Path]::GetTempPath()) "ops-hstate-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Path $script:workRoot -Force | Out-Null
@@ -58,6 +58,7 @@ Copy-Item -LiteralPath $env:OPSTOOLKIT_TEST_FAKE_STATE_FILE -Destination (Join-P
         'Set-WindowsCredentialProtection.ps1' = 'credential-protection'
         'Set-WindowsFirewallBaseline.ps1' = 'firewall-baseline'
         'Set-WdacAuditPolicy.ps1' = 'wdac-audit'
+        'Set-WindowsServerServiceBaseline.ps1' = 'server-service-baseline'
     }
     foreach ($file in $script:fakePrefix.Keys) {
         Set-Content -LiteralPath (Join-Path $script:fakeFolder $file) -Value $stateTemplate.Replace('__PREFIX__', $script:fakePrefix[$file]) -Encoding ascii
@@ -838,6 +839,280 @@ Describe 'Get-LegacyRowState' {
         (Get-LegacyRowState -Item (New-LegacyRow 'DisableScheduledTask' 'Unknown' 'Disabled')).State | Should -Be 'Unread'
         (Get-LegacyRowState -Item (New-LegacyRow 'DisableScheduledTask' '' 'Disabled')).State | Should -Be 'Unread'
         (Get-LegacyRowState -Item (New-LegacyRow 'EnableScheduledTask' 'Ready' '')).State | Should -Be 'Unread'
+    }
+}
+
+Describe 'ServerServiceBaseline target' {
+    # The state rows come from a real run of Set-WindowsServerServiceBaseline.ps1 under -WhatIf (Get-Service, the
+    # installed roles, the ProductType and the session host answer are fixtures), then go through the checker as the
+    # state file a child run writes. So the exact Action and Result text the checker matches on is the script's own:
+    # a reworded kept-service or missing-service message turns a ReportOnly or Compliant assertion here red instead
+    # of silently becoming Unread.
+    BeforeAll {
+        Import-Module (Join-Path $PSScriptRoot 'HostContextFixture.psm1') -Force
+        $script:svcHostFixture = Use-FakeHostContext -Directory $script:workRoot
+        $script:svcScriptRelative = 'scripts\it-operations\windows-hardening\Set-WindowsServerServiceBaseline.ps1'
+        $script:svcCounter = 0
+
+        function New-Svc {
+            param([string]$Name, [string]$Start = 'Manual', [string]$Status = 'Running', $Dependent = @())
+            @{ Name = $Name; Start = $Start; Status = $Status; Deps = $Dependent }
+        }
+
+        # Every service the scenario does not name is absent, which the script reads as Missing. The one Disabled
+        # filler keeps the service list non-empty, so a read list is never mistaken for an unread one.
+        function Get-FillerService { @(New-Svc -Name 'bthserv' -Start 'Disabled' -Status 'Stopped') }
+
+        # Runs the real script under -WhatIf, elevated, and returns its state rows (what its state JSON holds).
+        function Get-BaselineItem {
+            param(
+                [object[]]$Service = @(Get-FillerService), $ProductType = 3, [object[]]$Role = @(), [switch]$RolesUnread,
+                [string]$HostKind = 'Physical', [string[]]$Exclude = @(), [string]$ServiceMode = ''
+            )
+            $script:svcCounter++
+            $stock = Get-FakeHostSetupText -Fixture $script:svcHostFixture -Kind $HostKind
+            $dsregLine = @($stock -split "`n" | Where-Object { $_ -like '*OPSTOOLKIT_TEST_DSREGCMD_PATH*' })[0]
+            $factsLine = @($stock -split "`n" | Where-Object { $_ -like '*OPSTOOLKIT_TEST_HOSTFACTS*' })[0]
+            $facts = ($factsLine -replace "^.*?= '", '' -replace "'\s*$", '') | ConvertFrom-Json -AsHashtable
+            $facts.ProductType = $ProductType
+            if ($RolesUnread) { $facts.InstalledRoles = 'error' } else { $facts.InstalledRoles = @($Role) }
+            $hostSetup = "`n$dsregLine`n`$env:OPSTOOLKIT_TEST_HOSTFACTS = '$(ConvertTo-Json -InputObject $facts -Compress)'`n"
+
+            $json = (ConvertTo-Json -InputObject @($Service | ForEach-Object { $_ }) -Depth 6 -Compress) -replace "'", "''"
+            $serviceSetup = @'
+
+$global:OpsSvcMode = '__MODE__'
+$global:OpsSvcJson = '__JSON__'
+function Get-Service {
+    [CmdletBinding()]
+    param($Name)
+    if ($global:OpsSvcMode -eq 'error') { throw 'fixture: service control manager unavailable' }
+    foreach ($s in @($global:OpsSvcJson | ConvertFrom-Json)) {
+        $o = [pscustomobject]@{ Name = $s.Name; Status = $s.Status }
+        if ($s.Start -eq '<throw>') { $o | Add-Member -MemberType ScriptProperty -Name StartType -Value { throw 'fixture: denied' } }
+        else { $o | Add-Member -MemberType NoteProperty -Name StartType -Value $s.Start }
+        $deps = @(foreach ($d in @($s.Deps)) { if ($null -ne $d) { [pscustomobject]@{ Name = $d.Name; StartType = $d.Start } } })
+        $o | Add-Member -MemberType NoteProperty -Name DependentServices -Value $deps
+        $o
+    }
+}
+'@
+            $serviceSetup = $serviceSetup.Replace('__MODE__', $ServiceMode).Replace('__JSON__', $json)
+
+            $argument = @{ ReportDirectory = (Join-Path $script:workRoot "svc-plan-$($script:svcCounter)"); WhatIf = $true }
+            if ($Exclude.Count) { $argument.ExcludeService = $Exclude }
+            $setup = (Get-WindowsMutationStubText -MutationLogPath (Join-Path $script:workRoot "svc-mutations-$($script:svcCounter).log")) +
+            $hostSetup + $serviceSetup + "`nfunction Test-IsAdministrator { `$true }`n"
+            $run = Invoke-ScriptUnderTest -RelativePath $script:svcScriptRelative -ModulePath $script:systemModulePath -Setup $setup -Argument $argument
+            if ($run.ExitCode -ne 0 -or -not $run.Summary) { throw "The service baseline fixture run failed: $($run.Output)" }
+            , @($run.Summary.Items)
+        }
+
+        function Invoke-ServiceChecker {
+            param([object[]]$Item, [switch]$FailOnDrift, [string[]]$ComputerName)
+            Invoke-FakeChecker -Target 'ServerServiceBaseline' -Item $Item -FailOnDrift:$FailOnDrift -ComputerName $ComputerName
+        }
+        function Get-Row { param($Run, [string]$Setting) @($Run.Records | Where-Object { $_.Item -eq $Setting })[0] }
+    }
+
+    Context 'rows the baseline leaves alone because a fact it read says so' {
+        It 'is Compliant, "not installed", for a catalog service that is absent, and the run passes' {
+            $run = Invoke-ServiceChecker -FailOnDrift -Item (Get-BaselineItem)
+            $run.ExitCode | Should -Be 0 -Because (Get-Content -LiteralPath "$($run.Log).err" -Raw -ErrorAction SilentlyContinue)
+            $missing = Get-Row -Run $run -Setting 'lfsvc'
+            $missing.State | Should -Be 'Compliant'
+            $missing.Reason | Should -Match 'not installed, so it cannot run'
+            (Get-Row -Run $run -Setting 'bthserv').State | Should -Be 'Compliant' -Because 'already Disabled'
+            @($run.Records | Where-Object State -ne 'Compliant').Count | Should -Be 0
+            $run.Summary.Passed | Should -BeTrue
+        }
+
+        It 'is ReportOnly for Spooler kept by the Print-Server role, and the run still passes' {
+            $items = Get-BaselineItem -Role @('Print-Server') -Service (@(Get-FillerService) + @(New-Svc -Name 'Spooler'))
+            $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+            $row = Get-Row -Run $run -Setting 'Spooler'
+            $row.State | Should -Be 'ReportOnly'
+            $row.PlannedAction | Should -Match 'kept: the Print-Server role is installed'
+            $row.Reason | Should -Match 'kept by a role'
+            $run.Summary.ReportOnlyCount | Should -Be 1
+            $run.Summary.Passed | Should -BeTrue
+            $run.ExitCode | Should -Be 0
+        }
+
+        It 'is ReportOnly for Spooler kept on a domain controller' {
+            $items = Get-BaselineItem -ProductType 2 -Service (@(Get-FillerService) + @(New-Svc -Name 'Spooler'))
+            $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+            (Get-Row -Run $run -Setting 'Spooler').State | Should -Be 'ReportOnly'
+            (Get-Row -Run $run -Setting 'Spooler').PlannedAction | Should -Match 'domain controller'
+            $run.Summary.Passed | Should -BeTrue
+        }
+
+        It 'is ReportOnly for audio kept on an Azure Virtual Desktop session host and by the RDS-RD-Server role' {
+            foreach ($case in @(@{ Kind = 'Avd'; Role = @() }, @{ Kind = 'Physical'; Role = @('RDS-RD-Server') })) {
+                $items = Get-BaselineItem -HostKind $case.Kind -Role $case.Role -Service (@(Get-FillerService) + @(New-Svc -Name 'Audiosrv') + @(New-Svc -Name 'AudioEndpointBuilder'))
+                $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+                (Get-Row -Run $run -Setting 'Audiosrv').State | Should -Be 'ReportOnly' -Because $case.Kind
+                (Get-Row -Run $run -Setting 'AudioEndpointBuilder').State | Should -Be 'ReportOnly' -Because $case.Kind
+                $run.Summary.Passed | Should -BeTrue -Because $case.Kind
+            }
+        }
+
+        It 'is ReportOnly for a service named by -ExcludeService' {
+            $items = Get-BaselineItem -Exclude @('lfsvc') -Service (@(Get-FillerService) + @(New-Svc -Name 'lfsvc'))
+            $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+            (Get-Row -Run $run -Setting 'lfsvc').State | Should -Be 'ReportOnly'
+            (Get-Row -Run $run -Setting 'lfsvc').Reason | Should -Match 'excluded'
+            $run.Summary.Passed | Should -BeTrue
+        }
+
+        It 'is ReportOnly for a service skipped because a live dependent is not Disabled, and Disabled dependents do not block' {
+            $live = New-Svc -Name 'lfsvc' -Dependent @(@{ Name = 'SomeLiveDependent'; Start = 'Manual' })
+            $run = Invoke-ServiceChecker -FailOnDrift -Item (Get-BaselineItem -Service (@(Get-FillerService) + @($live)))
+            (Get-Row -Run $run -Setting 'lfsvc').State | Should -Be 'ReportOnly'
+            (Get-Row -Run $run -Setting 'lfsvc').PlannedAction | Should -Match 'SomeLiveDependent'
+            $run.Summary.Passed | Should -BeTrue
+        }
+    }
+
+    Context 'a fact the baseline could not read keeps the row Unread' {
+        It 'is Unread, and fails the gate, for Spooler kept because the role list could not be read' {
+            $items = Get-BaselineItem -RolesUnread -Service (@(Get-FillerService) + @(New-Svc -Name 'Spooler'))
+            $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+            (Get-Row -Run $run -Setting 'Spooler').State | Should -Be 'Unread'
+            (Get-Row -Run $run -Setting 'Spooler').PlannedAction | Should -Match 'could not be read'
+            $run.Summary.UnreadCount | Should -Be 1
+            $run.Summary.Passed | Should -BeFalse
+            $run.ExitCode | Should -Be 1
+        }
+
+        It 'is Unread for audio kept because the session host answer was undetermined' {
+            $items = Get-BaselineItem -HostKind 'AvdUnread' -Service (@(Get-FillerService) + @(New-Svc -Name 'Audiosrv'))
+            $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+            (Get-Row -Run $run -Setting 'Audiosrv').PlannedAction | Should -Match 'could not be determined'
+            (Get-Row -Run $run -Setting 'Audiosrv').State | Should -Be 'Unread'
+            $run.Summary.Passed | Should -BeFalse
+        }
+
+        # Not reproducible from a real run: the script reads DependentServices through Get-OpsPropertyValue, which
+        # returns $null for a getter that throws, so its '(the dependent services could not be read)' branch never
+        # fires on a fixture. The literal is pinned in the fail-closed unit test below instead.
+
+        It 'is Unread when the startup type could not be read' {
+            $items = Get-BaselineItem -Service (@(Get-FillerService) + @(New-Svc -Name 'lfsvc' -Start '<throw>'))
+            $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+            (Get-Row -Run $run -Setting 'lfsvc').PlannedAction | Should -Match '^Unreadable'
+            (Get-Row -Run $run -Setting 'lfsvc').State | Should -Be 'Unread'
+            $run.Summary.Passed | Should -BeFalse
+        }
+
+        It 'is Unread for a startup type a rollback cannot restore' {
+            $items = Get-BaselineItem -Service (@(Get-FillerService) + @(New-Svc -Name 'lfsvc' -Start 'System'))
+            $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+            (Get-Row -Run $run -Setting 'lfsvc').PlannedAction | Should -Match 'cannot be restored'
+            (Get-Row -Run $run -Setting 'lfsvc').State | Should -Be 'Unread'
+            $run.Summary.Passed | Should -BeFalse
+        }
+
+        It 'is Unread for every row, never Compliant, when the service list could not be read or was empty' {
+            foreach ($case in @(@{ Mode = 'error'; Service = (Get-FillerService) }, @{ Mode = ''; Service = @() })) {
+                $items = Get-BaselineItem -ServiceMode $case.Mode -Service $case.Service
+                $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+                @($run.Records).Count | Should -BeGreaterThan 20
+                @($run.Records | Where-Object State -ne 'Unread').Count | Should -Be 0 -Because "mode '$($case.Mode)'"
+                $run.Summary.CompliantCount | Should -Be 0
+                $run.Summary.Passed | Should -BeFalse
+            }
+        }
+    }
+
+    Context 'a service the baseline would still change, and the host gates' {
+        It 'is Drifted for a service the plan would disable, and fails the gate' {
+            $items = Get-BaselineItem -Service (@(Get-FillerService) + @(New-Svc -Name 'lfsvc'))
+            $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+            (Get-Row -Run $run -Setting 'lfsvc').State | Should -Be 'Drifted'
+            $run.Summary.Passed | Should -BeFalse
+            $run.ExitCode | Should -Be 1
+        }
+
+        It 'is a Precondition that contributes no items for a workstation, and is not an unchecked target' {
+            $items = Get-BaselineItem -ProductType 1
+            @($items).Count | Should -Be 1
+            $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+            $run.Records[0].State | Should -Be 'Precondition'
+            $run.Summary.ItemsChecked | Should -Be 0
+            @($run.Summary.UncheckedTargets).Count | Should -Be 0
+            $run.Results[0].Status | Should -Be 'Checked'
+            $run.Summary.UnreadCount | Should -Be 0
+            $run.ExitCode | Should -Be 0
+        }
+
+        It 'is Unread, and fails the gate, when the ProductType could not be read or was out of range' {
+            foreach ($productType in 'error', 7) {
+                $items = Get-BaselineItem -ProductType $productType
+                $run = Invoke-ServiceChecker -FailOnDrift -Item $items
+                $run.Records[0].State | Should -Be 'Unread' -Because "ProductType $productType"
+                $run.Summary.Passed | Should -BeFalse
+                $run.ExitCode | Should -Be 1
+            }
+        }
+
+        It 'does not read the rows remotely and says so' {
+            $run = Invoke-ServiceChecker -Item (Get-BaselineItem) -ComputerName 'REMOTE-HOST-NOT-HERE'
+            @($run.Records | Where-Object State -ne 'NotCheckedRemotely').Count | Should -Be 0
+            $run.Summary.NotCheckedRemotelyCount | Should -BeGreaterThan 20
+            $run.Summary.ItemsChecked | Should -Be 0
+            $run.Summary.Passed | Should -BeFalse
+        }
+    }
+}
+
+Describe 'Get-ServerServiceBaselineVerdict fails closed' {
+    BeforeAll {
+        function New-SvcRow {
+            param([string]$Action, [string]$Result = $Action, [string]$Kind = 'Service', [string]$Category = 'ServiceBaseline', [string]$Current = 'Manual/Running')
+            [pscustomobject]@{ Category = $Category; Setting = 'Spooler'; Kind = $Kind; CurrentValue = $Current; DesiredValue = 'Disabled'; Action = $Action; Result = $Result }
+        }
+        function Get-SvcState {
+            param($Row)
+            (Get-ServerServiceBaselineVerdict -Generic (Get-HardeningStateVerdict -Item $Row) -Item $Row).State
+        }
+    }
+
+    It 'leaves a reworded kept message Unread, not ReportOnly' {
+        foreach ($action in @(
+                'Skipped: Spooler (Print Spooler) kept: the Print-Server role is present'
+                'Skipped: Spooler (Print Spooler) kept: the installed role list could not be read, so a Print-Server role cannot be ruled out'
+                'Skipped: Spooler (Print Spooler) kept: it could not be determined whether this is an Azure Virtual Desktop session host'
+                'Skipped: Spooler (Print Spooler) has dependent services that are not Disabled: (the dependent services could not be read)'
+                'Skipped: Spooler (Print Spooler) has dependent services that are not Disabled: A, (the dependent services could not be read)'
+                'Skipped: Spooler (Print Spooler) kept: unknown gate ''X'''
+                'Skipped: the service list could not be read (x)'
+            )) {
+            Get-SvcState -Row (New-SvcRow -Action $action) | Should -Be 'Unread' -Because $action
+        }
+    }
+
+    It 'does not report a kept row when the Result is not the Action text' {
+        Get-SvcState -Row (New-SvcRow -Action 'Skipped: Spooler (Print Spooler) kept: the Print-Server role is installed' -Result 'Skipped: requires elevation (not read)') | Should -Be 'Unread'
+    }
+
+    It 'does not call a Missing action compliant without the Missing result or a service row' {
+        Get-SvcState -Row (New-SvcRow -Action 'Missing: service Spooler (Print Spooler) is not installed (no change)' -Result 'Missing') | Should -Be 'Compliant'
+        Get-SvcState -Row (New-SvcRow -Action 'Missing: service Spooler (Print Spooler) is not installed (no change)' -Result 'Skipped: requires elevation (not read)') | Should -Be 'Unread'
+        Get-SvcState -Row (New-SvcRow -Action 'x' -Result 'Missing' -Kind 'Registry') | Should -Not -Be 'Compliant'
+    }
+
+    It 'treats a precondition row as not applicable only for ProductType 1' {
+        Get-SvcState -Row (New-SvcRow -Category 'Precondition' -Kind 'Precondition' -Action 'Skipped: this is a workstation' -Current 'ProductType 1') | Should -Be 'Precondition'
+        Get-SvcState -Row (New-SvcRow -Category 'Precondition' -Kind 'Precondition' -Action 'Skipped: x' -Current 'unknown') | Should -Be 'Unread'
+        Get-SvcState -Row (New-SvcRow -Category 'Precondition' -Kind 'Precondition' -Action 'Skipped: x' -Current 'ProductType 3') | Should -Be 'Unread'
+    }
+
+    It 'leaves every other result to the generic verdict' {
+        Get-SvcState -Row (New-SvcRow -Action 'No change (service Spooler already Disabled)' -Result 'NoChange') | Should -Be 'Compliant'
+        Get-SvcState -Row (New-SvcRow -Action 'Disable service Spooler (Print Spooler)' -Result 'Previewed') | Should -Be 'Drifted'
+        Get-SvcState -Row (New-SvcRow -Action 'Disable service Spooler (Print Spooler)' -Result 'Failed: x') | Should -Be 'Failed'
+        Get-SvcState -Row (New-SvcRow -Action 'Disable service Spooler (Print Spooler)' -Result 'Skipped: requires elevation (not read)') | Should -Be 'Unread'
     }
 }
 

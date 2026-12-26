@@ -1159,7 +1159,7 @@ function Get-OpsHardeningControlStatus {
 # The verifier's own default stays SchannelTls and Privacy. The pack names every target explicitly, as one
 # comma-joined value (Start-Process hands the verifier one literal string, which it splits itself), and reads
 # UnreadCount and Passed below so an item the verifier could not read never turns into a Met control.
-$hardeningTargetArgument = 'SchannelTls,Privacy,Defender,CredentialProtection,NetworkProtocol,ExploitMitigation,AuditLogging,RemoteAccess,LocalAccount,Firewall,WdacAudit,BitLocker'
+$hardeningTargetArgument = 'SchannelTls,Privacy,Defender,CredentialProtection,NetworkProtocol,ExploitMitigation,AuditLogging,RemoteAccess,LocalAccount,Firewall,WdacAudit,BitLocker,ServerServiceBaseline'
 $hardeningRun = Invoke-Collector -Name 'hardening' -RelativePath 'it-operations\windows-hardening\Test-WindowsHardeningState.ps1' -Argument @('-Target', $hardeningTargetArgument)
 $hardening = Get-CollectorSummary -Run $hardeningRun
 if ($null -eq $hardening) {

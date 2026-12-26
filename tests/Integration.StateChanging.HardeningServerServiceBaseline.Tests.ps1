@@ -60,8 +60,13 @@ function Get-Service {
     param(`$Name)
     if (`$global:OpsSvcMode -eq 'error') { throw 'fixture: service control manager unavailable' }
     foreach (`$s in @(`$global:OpsSvcJson | ConvertFrom-Json)) {
-        `$deps = @(foreach (`$d in @(`$s.Dependents)) { if (`$null -ne `$d) { [pscustomobject]@{ Name = `$d.Name; StartType = `$d.Start } } })
-        `$o = [pscustomobject]@{ Name = `$s.Name; Status = `$s.Status; DependentServices = `$deps }
+        `$throwDeps = (@(`$s.Dependents).Count -eq 1 -and @(`$s.Dependents)[0] -is [string] -and @(`$s.Dependents)[0] -eq '<throw>')
+        `$deps = if (`$throwDeps) { @() } else { @(foreach (`$d in @(`$s.Dependents)) { if (`$null -ne `$d) { [pscustomobject]@{ Name = `$d.Name; StartType = `$d.Start } } }) }
+        `$o = [pscustomobject]@{ Name = `$s.Name; Status = `$s.Status }
+        # A real ServiceController's dependents getter can fail; the script calls get_DependentServices so the failure
+        # surfaces, because PowerShell swallows exceptions thrown by property getters.
+        `$o | Add-Member -MemberType NoteProperty -Name DependentServices -Value `$deps
+        if (`$throwDeps) { `$o | Add-Member -MemberType ScriptMethod -Name get_DependentServices -Value { throw 'fixture: dependents denied' } }
         if (`$s.Start -eq '<throw>') { `$o | Add-Member -MemberType ScriptProperty -Name StartType -Value { throw 'fixture: denied' } }
         elseif (`$s.Start -eq 'AutomaticDelayedStart') { `$o | Add-Member -MemberType NoteProperty -Name StartType -Value 'Automatic' }
         else { `$o | Add-Member -MemberType NoteProperty -Name StartType -Value `$s.Start }
@@ -464,6 +469,14 @@ Describe 'Set-WindowsServerServiceBaseline elevation' {
         (Get-Mutation -Log $run.Pair.ExecuteLog | ForEach-Object { $_.Target }) | Should -Not -Contain 'bthserv'
         $run.Pair.Execute.Summary.AppliedCount | Should -Be 30
     }
+    It 'leaves a service unchanged when its dependent services cannot be read' {
+        $run = Invoke-Baseline -Tag 'depsunread' -Service @(Get-DefaultService -Override @{ SSDPSRV = New-Svc -Name 'SSDPSRV' -Dependents @('<throw>') })
+        $run.Pair.Execute.ExitCode | Should -Be 0 -Because $run.Pair.Execute.Output
+        (Get-Result $run 'SSDPSRV').Result | Should -BeLike 'Skipped:*(the dependent services could not be read)*'
+        (Get-Mutation -Log $run.Pair.ExecuteLog | ForEach-Object { $_.Target }) | Should -Not -Contain 'SSDPSRV'
+        $run.Pair.Execute.Summary.AppliedCount | Should -Be 30
+    }
+
     It 'leaves an Automatic service unchanged when its delayed-start registry value cannot be read' {
         $run = Invoke-Baseline -Tag 'delayunread' -Service @(Get-DefaultService -Override @{ lfsvc = New-Svc -Name 'lfsvc' -Delayed '<throw>' })
         $run.Pair.Execute.ExitCode | Should -Be 0 -Because $run.Pair.Execute.Output

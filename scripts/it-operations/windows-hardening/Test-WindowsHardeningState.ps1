@@ -20,8 +20,8 @@ Instructions:
   any action it does not know. A scheduled-task row is compared (task state against
   desired state). Defender,
   CredentialProtection, NetworkProtocol, ExploitMitigation, AuditLogging, RemoteAccess,
-  LocalAccount, Firewall and WdacAudit are read from the apply-state JSON the newer
-  scripts write (Result: NoChange, Previewed, ReportOnly, Skipped, Failed). BitLocker
+  LocalAccount, Firewall, WdacAudit and ServerServiceBaseline are read from the apply-state JSON the
+  newer scripts write (Result: NoChange, Previewed, ReportOnly, Skipped, Failed). BitLocker
   is read directly from the OS volume with Get-BitLockerVolume, because
   Enable-BitLockerOsVolume.ps1 needs a key backup destination and is never run here;
   a second BitLocker row (Category KeyBackup, ReportOnly) names the destination the
@@ -54,6 +54,18 @@ Instructions:
 - WdacAudit is Compliant when the toolkit audit policy is already active, Drifted when
   it is not, and Unread when the active policy list cannot be read or the policy cannot
   be built (the ConfigCI module, CiTool.exe or the example policy is missing).
+- ServerServiceBaseline reads Set-WindowsServerServiceBaseline.ps1. A catalog service that is
+  not installed is Compliant (the script says so only after reading a non-empty service list).
+  A service the baseline deliberately leaves on is ReportOnly: kept by the Print-Server or
+  RDS-RD-Server role, on a domain controller or an Azure Virtual Desktop session host (a fact
+  the script read), excluded with -ExcludeService, or skipped because a dependent service is
+  not Disabled. A service it left alone because a fact could not be read (the role list, the
+  session host answer, the dependents, the startup type or status, the service list) or whose
+  startup type a rollback cannot restore is Unread, as is any skip text the checker does not
+  recognise. A workstation (ProductType 1) is a Precondition row, not applicable and not
+  counted; a ProductType that could not be read is Unread. A service the plan would still
+  disable is Drifted. A domain controller or print server with everything else disabled can
+  therefore pass; the standalone baseline has not been run on a real server.
 - -ProbeEndpoint attempts a real TLS handshake per protocol version against a
   remote host. This is the only check here that leaves the machine, and it proves
   the client-side Schannel policy rather than trusting the registry.
@@ -132,12 +144,12 @@ param(
             $null = $commandName, $parameterName
             'SchannelTls', 'Privacy', 'Defender', 'CredentialProtection', 'NetworkProtocol',
             'ExploitMitigation', 'AuditLogging', 'RemoteAccess', 'LocalAccount', 'Firewall',
-            'WdacAudit', 'BitLocker' | Where-Object { $_ -like "$wordToComplete*" }
+            'WdacAudit', 'BitLocker', 'ServerServiceBaseline' | Where-Object { $_ -like "$wordToComplete*" }
         })]
     [ValidateScript({
             $valid = @('SchannelTls', 'Privacy', 'Defender', 'CredentialProtection', 'NetworkProtocol',
                 'ExploitMitigation', 'AuditLogging', 'RemoteAccess', 'LocalAccount', 'Firewall',
-                'WdacAudit', 'BitLocker')
+                'WdacAudit', 'BitLocker', 'ServerServiceBaseline')
             foreach ($part in ([string]$_ -split ',')) {
                 if ($part.Trim() -notin $valid) {
                     throw "'$($part.Trim())' is not a target. Valid targets: $($valid -join ', ')."
@@ -216,6 +228,7 @@ $targetScript = @{
     LocalAccount = @{ Schema = 'State'; Prefix = 'local-account-policy'; Path = Join-Path $PSScriptRoot 'Set-WindowsLocalAccountPolicy.ps1' }
     Firewall = @{ Schema = 'State'; Prefix = 'firewall-baseline'; Path = Join-Path $PSScriptRoot 'Set-WindowsFirewallBaseline.ps1' }
     WdacAudit = @{ Schema = 'State'; Prefix = 'wdac-audit'; Path = Join-Path $PSScriptRoot 'Set-WdacAuditPolicy.ps1' }
+    ServerServiceBaseline = @{ Schema = 'State'; Prefix = 'server-service-baseline'; Path = Join-Path $PSScriptRoot 'Set-WindowsServerServiceBaseline.ps1' }
     BitLocker = @{ Schema = 'BitLocker' }
 }
 
@@ -342,6 +355,59 @@ function Get-WdacDeployVerdict {
         return $Generic
     }
     [pscustomobject]@{ State = 'Unread'; Reason = "Whether the audit policy is active could not be determined ($activeCheck)." }
+}
+
+# Set-WindowsServerServiceBaseline carries no column that says why it left a service alone, so this reads the
+# script's own Action text, which is also its Result for every Skipped row. Anything it cannot positively
+# classify stays the generic verdict (Unread for any Skipped row), so a reworded message fails closed rather than
+# turning an unread fact into ReportOnly; the tests derive these strings from a real run of the script.
+#   Missing row (the script returns it only after reading a non-empty service list): Compliant.
+#   Kept by a role or host fact it read, excluded by -ExcludeService, or held by a dependent service it read:
+#   ReportOnly, since the baseline leaves the service on on purpose.
+#   Kept because a fact could not be read (role list, session host, dependents, startup type), a list that was
+#   unread or empty, or a startup type it cannot restore: Unread, as the generic verdict already says.
+#   Precondition row: ProductType 1 is a workstation, where the target does not apply; any other (unread or
+#   out-of-range ProductType) is Unread.
+function Get-ServerServiceBaselineVerdict {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)][pscustomobject]$Generic,
+        [Parameter(Mandatory = $true)][AllowNull()][object]$Item
+    )
+
+    $result = [string](Get-OpsPropertyValue -InputObject $Item -Name 'Result')
+    $category = [string](Get-OpsPropertyValue -InputObject $Item -Name 'Category')
+    $kind = [string](Get-OpsPropertyValue -InputObject $Item -Name 'Kind')
+    $action = [string](Get-OpsPropertyValue -InputObject $Item -Name 'Action')
+    $current = ([string](Get-OpsPropertyValue -InputObject $Item -Name 'CurrentValue')).Trim()
+
+    if ($category -eq 'Precondition') {
+        if ($current -eq 'ProductType 1' -and $result -like 'Skipped:*') {
+            return [pscustomobject]@{ State = 'Precondition'; Reason = 'Not applicable: this is a workstation (ProductType 1); the baseline disables services on Windows Server only.' }
+        }
+        return [pscustomobject]@{ State = 'Unread'; Reason = "Whether this host is a server could not be established (current value '$current'); not assumed compliant." }
+    }
+    if ($kind -ne 'Service') { return $Generic }
+
+    if ($result -eq 'Missing' -and $action -like 'Missing: service * is not installed (no change)') {
+        return [pscustomobject]@{ State = 'Compliant'; Reason = 'The service is not installed, so it cannot run.' }
+    }
+    # A kept row's Result is its Action text (Invoke-PlanItem returns a Skipped action unchanged), so a row whose
+    # Result differs was not the plan's own skip and is not classified here.
+    if ($result -like 'Skipped:*' -and $result -ceq $action) {
+        $kept = '^Skipped: \S+ \(.*\) kept: (the Print-Server role is installed|the RDS-RD-Server role is installed|this host is a domain controller|this host is an Azure Virtual Desktop session host)$'
+        if ($action -cmatch $kept) {
+            return [pscustomobject]@{ State = 'ReportOnly'; Reason = "Kept by a role or host fact the script read ($($Matches[1])); the baseline leaves it on on purpose." }
+        }
+        if ($action -cmatch '^Skipped: \S+ \(.*\) excluded by -ExcludeService$') {
+            return [pscustomobject]@{ State = 'ReportOnly'; Reason = 'Excluded by -ExcludeService; the baseline leaves it on on purpose.' }
+        }
+        if ($action -cmatch '^Skipped: \S+ \(.*\) has dependent services that are not Disabled: ([^()]+)$') {
+            return [pscustomobject]@{ State = 'ReportOnly'; Reason = "Kept because dependent services that are not Disabled need it ($($Matches[1])); the baseline leaves it on on purpose." }
+        }
+    }
+    $Generic
 }
 
 # Reads the OS volume directly. Enable-BitLockerOsVolume.ps1 needs a recovery key destination and is
@@ -668,6 +734,9 @@ foreach ($name in $Target) {
                     $verdict = Get-HardeningStateVerdict -Item $item
                     if ($name -eq 'WdacAudit' -and [string](Get-OpsPropertyValue -InputObject $item -Name 'Category') -eq 'DeployAuditPolicy') {
                         $verdict = Get-WdacDeployVerdict -Generic $verdict -PreconditionResult $preconditionResult
+                    }
+                    if ($name -eq 'ServerServiceBaseline') {
+                        $verdict = Get-ServerServiceBaselineVerdict -Generic $verdict -Item $item
                     }
                     $state = $verdict.State
                     $reason = "Result: $([string](Get-OpsPropertyValue -InputObject $item -Name 'Result')). $($verdict.Reason)"

@@ -224,8 +224,13 @@ Describe 'Set-WindowsServerServiceBaseline default plan' {
         $one.Category | Should -Be 'ServiceBaseline'
     }
 
-    It 'writes no rollback file under -WhatIf and no mutation for a plan with nothing applied' {
-        @(Get-ChildItem -LiteralPath $script:def.Dir -Filter 'server-service-baseline-rollback-2*.json').Count | Should -Be 1
+    It 'writes no rollback file and records no mutation in a -WhatIf run of its own' {
+        # A run of its own directory: the pair's two runs share one and may share a timestamp, so a rollback file a
+        # -WhatIf run wrote could be overwritten by the executing run's and go unseen.
+        $once = Invoke-Once -Tag 'whatifonly' -WhatIf
+        $once.Run.ExitCode | Should -Be 0 -Because $once.Run.Output
+        @(Get-ChildItem -LiteralPath $once.Dir -Filter 'server-service-baseline-rollback-*.json' | Where-Object { $_.Name -match 'rollback-\d{8}_\d{6}\.json$' }).Count | Should -Be 0
+        @(Get-Mutation -Log $once.Log).Count | Should -Be 0
     }
 }
 

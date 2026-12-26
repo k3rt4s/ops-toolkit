@@ -57,7 +57,10 @@ directory (newest by name). Before any plan is written or any change made, every
 checked and the whole file is refused, also under -WhatIf, with an error naming the file and the
 first bad entry when the JSON does not parse, ChangedSettings is not an array, or an entry names a
 service not in the control table, a startup type the table does not allow, a status that is not a
-service status, or the same service twice (the same control table the forward plan uses). Move a
+service status, or the same service twice (the same control table the forward plan uses). An entry is
+also refused when its Category is not ServiceBaseline or its Kind not Service, when it carries a
+registry Path or Name, when its PriorStatus differs from the status in PriorValue, or when its
+AppliedValue is anything but Disabled. Move a
 refused file aside to roll back an older run. After an executing -Rollback in which every item was
 reverted or needed no change, the file is renamed
 server-service-baseline-rollback-<timestamp>.consumed-<timestamp>.json and is no longer picked; under
@@ -337,7 +340,7 @@ function Get-ForwardPlan {
         $action = switch ($planKind) {
             'ListUnread' { "Skipped: $listProblem" }
             'Missing' { "Missing: service $name ($label) is not installed (no change)" }
-            'Unread' { "Disable service $name ($label)" }
+            'Unread' { "Unreadable: startup type or status of $name ($label) could not be read, so it is not changed" }
             'Disabled' { "No change (service $name already Disabled)" }
             'OddStart' { "Skipped: startup type $($f.StartType) of $name cannot be restored by -Rollback" }
             'Gate' { "Skipped: $name ($label) $($reason[$name])" }

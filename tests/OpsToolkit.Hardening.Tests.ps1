@@ -62,14 +62,14 @@ AfterAll {
 
 Describe 'OpsToolkit.Hardening module shape' {
     BeforeEach { Set-HostFact }
-    It 'exports exactly the three documented functions' {
+    It 'exports exactly the five documented functions' {
         $exported = @((Get-Module OpsToolkit.Hardening).ExportedFunctions.Keys | Sort-Object)
-        $exported.Count | Should -Be 3
-        $exported | Should -Be @('Get-OpsHostContext', 'Get-OpsOrgSettings', 'Get-OpsPolicyOverrideNote')
+        $exported.Count | Should -Be 5
+        $exported | Should -Be @('Get-OpsHostContext', 'Get-OpsOrgSettings', 'Get-OpsPolicyOverrideNote', 'Get-OpsServerProductType', 'Get-OpsServerRole')
     }
 
     It 'gives every exported function comment-based help with a synopsis' {
-        foreach ($name in 'Get-OpsHostContext', 'Get-OpsOrgSettings', 'Get-OpsPolicyOverrideNote') {
+        foreach ($name in 'Get-OpsHostContext', 'Get-OpsOrgSettings', 'Get-OpsPolicyOverrideNote', 'Get-OpsServerProductType', 'Get-OpsServerRole') {
             (Get-Help $name).Synopsis.Trim() | Should -Not -BeNullOrEmpty
         }
     }

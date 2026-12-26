@@ -118,6 +118,18 @@ Put a test `settings.json` in place first (WEF to a test collector, or a Share, 
 | 9.4 | Unelevated `Get-MpPreference` hides exclusions, so `Set-WorkstationPerformance.ps1` now shows the Defender exclusion rows as unread rather than absent. | Run it unelevated with `-WhatIf`; compare with `Get-MpPreference` elevated. | |
 | 9.5 | Unelevated `Get-BitLockerVolume` fails, and the BitLocker plan marks those rows not read. | Run `Enable-BitLockerOsVolume.ps1 -WhatIf` unelevated. | |
 
+## 10. Windows Server service baseline (a Windows Server host, not the session host)
+
+Run `Set-WindowsServerServiceBaseline.ps1 -WhatIf` first, then elevated, then `-Rollback`.
+
+| # | Fact | How to check | Result |
+| - | ---- | ------------ | ------ |
+| 10.1 | `Win32_OperatingSystem.ProductType` reads 3 on a member server, 2 on a domain controller and 1 on Windows 11, and the script refuses on 1. | `Get-CimInstance Win32_OperatingSystem`; read the plan on each. | |
+| 10.2 | `Get-WindowsFeature` (ServerManager) loads under pwsh 7 and reports `Print-Server` and `RDS-RD-Server` by `.Name` with `.Installed`. | Run it on a print server or session host and on a plain server. | |
+| 10.3 | A delayed-start service (MapsBroker by default) is recorded as AutomaticDelayedStart and restored that way by `-Rollback`. | Read the rollback JSON; `Get-ItemProperty` its `DelayedAutostart` after rollback. | |
+| 10.4 | `DependentServices` names upnphost under SSDPSRV and both are disabled in one run. | Read the plan. | |
+| 10.5 | A service that will not stop is still disabled and the summary asks for a reboot. | Read the state report. | |
+
 ## After the run
 
 - File every Wrong result as a bug in the ops-toolkit repo with the run directory attached (no recovery keys).

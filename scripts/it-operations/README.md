@@ -11,7 +11,7 @@ Active endpoint and general IT operations scripts for the ops-toolkit repo.
 | `printers\`                 | Windows printer connection helpers.                                                                                                                                                                                            |
 | `utilities\`                | General endpoint and admin utilities, CSV joins, folder comparison, and the retired-API scanner.                                                                                                                               |
 | `windows-file-cleanup\`     | File, temp-folder, and cache reclaim helpers.                                                                                                                                                                                  |
-| `windows-hardening\`        | Windows 11 hardening for a physical or VDI machine, standalone or joined (TLS, privacy, bloatware, Defender, credentials, protocols, logging, firewall, WDAC audit, BitLocker), workstation posture, and its compliance check. |
+| `windows-hardening\`        | Windows 11 hardening for a physical or VDI machine, standalone or joined (TLS, privacy, bloatware, Defender, credentials, protocols, logging, firewall, WDAC audit, BitLocker), a Windows Server service baseline, workstation posture, and its compliance check. |
 | `..\..\data\it-operations\` | Example non-secret input data.                                                                                                                                                                                                 |
 
 Before trusting the hardening scripts on a real host, work through
@@ -187,6 +187,7 @@ pwsh -File .\scripts\it-operations\windows-hardening\Set-WindowsNetworkProtocolH
 pwsh -File .\scripts\it-operations\windows-hardening\Set-WindowsExploitMitigation.ps1 -ReportDirectory <dir> -WhatIf
 pwsh -File .\scripts\it-operations\windows-hardening\Set-WindowsAuditLogging.ps1 -ReportDirectory <dir> -WhatIf
 pwsh -File .\scripts\it-operations\windows-hardening\Set-WindowsRemoteAccessPosture.ps1 -ReportDirectory <dir> -WhatIf
+pwsh -File .\scripts\it-operations\windows-hardening\Set-WindowsServerServiceBaseline.ps1 -ReportDirectory <dir> -WhatIf
 pwsh -File .\scripts\it-operations\windows-hardening\Set-WindowsLocalAccountPolicy.ps1 -ReportDirectory <dir> -WhatIf
 pwsh -File .\scripts\it-operations\windows-hardening\Set-WindowsFirewallBaseline.ps1 -ReportDirectory <dir> -WhatIf
 pwsh -File .\scripts\it-operations\windows-hardening\Set-WdacAuditPolicy.ps1 -ReportDirectory <dir> -WhatIf

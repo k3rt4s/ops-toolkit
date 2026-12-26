@@ -641,8 +641,11 @@ per `ai_development/docs/board-scoring.md`.
   outside the configured log roots. Deleted logs cannot be restored, so the plan report is
   the record and there is no rollback; the help says so. A natural fit as a target inside
   `Invoke-DiskSpaceReclaim.ps1` or as its own script, to decide at pickup.
-- `server-svc-baseline`: a role-aware service-reduction baseline for Windows Server, rebuilt from
+- Shipped 2026-12-26 as `Set-WindowsServerServiceBaseline.ps1` on Jon's go-ahead; unverified on a real server. `server-svc-baseline`: a role-aware service-reduction baseline for Windows Server, rebuilt from
   scratch: disable services a server role does not need (for example Print Spooler where the print
   server role is absent, consumer and device services), skip any service with dependents, record
   each prior start type for rollback, and support `-WhatIf`. Backlogged, not scheduled, on Jon's
   decision 2026-12-23: there is no Windows Server test host yet, so it would ship unverified.
+- `server-svc-baseline-check`: teach `Test-WindowsHardeningState.ps1` the `server-service-baseline` plan prefix
+  as a thirteenth target, so the checker and the evidence pack's CFG-01 grade a server's service baseline.
+  Left out of the 2026-12-26 build on Jon's decision to ship the script standalone first.

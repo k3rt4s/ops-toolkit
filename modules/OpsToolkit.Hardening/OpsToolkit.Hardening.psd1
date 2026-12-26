@@ -9,6 +9,8 @@
         'Get-OpsHostContext'
         'Get-OpsOrgSettings'
         'Get-OpsPolicyOverrideNote'
+        'Get-OpsServerProductType'
+        'Get-OpsServerRole'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

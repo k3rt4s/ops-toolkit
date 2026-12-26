@@ -54,8 +54,8 @@ BeforeAll {
 }
 
 Describe 'Invoke-PlanItem ConfirmImpact contract' {
-    It 'finds the fourteen scripts that define Invoke-PlanItem' {
-        $script:targetCount | Should -Be 14
+    It 'finds the fifteen scripts that define Invoke-PlanItem' {
+        $script:targetCount | Should -Be 15
     }
 
     It '<Name> declares ConfirmImpact High on its script' -ForEach $script:targets {

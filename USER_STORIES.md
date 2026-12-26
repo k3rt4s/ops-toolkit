@@ -346,6 +346,25 @@ Acceptance criteria:
   never a host with zero findings.
 - Given any run, Then nothing on any machine is changed.
 
+### Story: Turn off the services a server does not need
+
+As an IT administrator, I want the consumer and device services Microsoft lists as safe to disable turned off on
+a Windows Server, with a record I can roll back, so that each server runs fewer services an attacker can use.
+
+Status: shipped 2026-12-26 (`scripts/it-operations/windows-hardening/Set-WindowsServerServiceBaseline.ps1`), not
+verified on a real server
+
+Acceptance criteria:
+
+- Given a workstation, or a host whose operating system type cannot be read, When the script runs, Then nothing
+  is changed and the summary says why.
+- Given a print server or domain controller, Then Print Spooler is kept; given an RDS or AVD session host, Then
+  Windows Audio is kept; given a role list that cannot be read, Then every gated service is kept.
+- Given a service with a dependent that stays enabled, or one named by `-ExcludeService`, Then it is skipped with
+  the reason.
+- Given `-WhatIf`, Then no service changes; given `-Rollback`, Then each recorded startup type, delayed start
+  included, is restored and only previously running services are started.
+
 ## Epic: Certificate lifecycle
 
 ### Story: Find expiring certificates wherever they hide

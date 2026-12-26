@@ -20,7 +20,9 @@ Instructions:
                                  cmdlets; this hook is the substitute. Properties, each optional:
                                  RdInfraAgentKey, RdAgentService ('present', 'absent' or 'error'),
                                  Enrollments (array of ProviderID strings, 'absent' or 'error'),
-                                 Manufacturer and Model (strings) or ComputerSystem ('error').
+                                 Manufacturer and Model (strings) or ComputerSystem ('error'),
+                                 ProductType (1, 2 or 3, or 'error') and InstalledRoles (array of
+                                 role names, possibly empty, or 'error') for the server probes.
                                  A property left out falls through to the real probe.
   OPSTOOLKIT_TEST_ORGSETTINGS_PATH  path of a stand-in for %ProgramData%\OpsToolkit\settings.json,
                                  read by Get-OpsOrgSettings when -Path is not bound. A test never
@@ -334,6 +336,103 @@ function Get-OpsHostContext {
     }
 }
 
+# Returns @{ State = 'present'|'error'; Reason; ProductType = <1, 2 or 3> or $null } from Win32_OperatingSystem.
+# 1 is a workstation, 2 a domain controller, 3 a server. Anything else, or a failed read, is 'error'.
+function Get-OpsServerProductTypeProbe {
+    param($Fixture)
+    $fixed = Get-OpsFixtureValue -Fixture $Fixture -Name 'ProductType'
+    $raw = $null
+    if ($null -ne $fixed) {
+        $raw = @($fixed)[0]
+        if ("$raw" -eq 'error') { return @{ State = 'error'; Reason = "fixture value 'error'"; ProductType = $null } }
+    } else {
+        try {
+            $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+            if ($null -ne $os -and $os.PSObject.Properties['ProductType']) { $raw = $os.PSObject.Properties['ProductType'].Value }
+        } catch {
+            return @{ State = 'error'; Reason = "could not read Win32_OperatingSystem: $($_.Exception.Message)"; ProductType = $null }
+        }
+    }
+    $number = 0
+    if ($null -eq $raw -or -not [int]::TryParse("$raw", [ref]$number) -or $number -lt 1 -or $number -gt 3) {
+        return @{ State = 'error'; Reason = "Win32_OperatingSystem ProductType '$raw' is not 1, 2 or 3"; ProductType = $null }
+    }
+    @{ State = 'present'; Reason = ''; ProductType = $number }
+}
+
+# Returns @{ State = 'present'|'error'; Reason; Roles = string[] } for the installed Windows Server roles and features
+# (Get-WindowsFeature, ServerManager module). 'present' with an empty Roles list means the list was read and
+# nothing is installed; 'error' means it could not be read, including a missing ServerManager module, and a caller
+# must never treat that as "not installed".
+function Get-OpsServerRoleProbe {
+    param($Fixture)
+    $fixed = Get-OpsFixtureValue -Fixture $Fixture -Name 'InstalledRoles'
+    if ($null -ne $fixed) {
+        $values = @($fixed)
+        if ($values.Count -eq 1 -and "$($values[0])" -eq 'error') { return @{ State = 'error'; Reason = "fixture value 'error'"; Roles = @() } }
+        return @{ State = 'present'; Reason = ''; Roles = @($values | ForEach-Object { "$_" }) }
+    }
+    try {
+        if (-not (Get-Module -ListAvailable -Name ServerManager)) {
+            return @{ State = 'error'; Reason = 'the ServerManager module is not available'; Roles = @() }
+        }
+        Import-Module ServerManager -ErrorAction Stop
+        $features = @(Get-WindowsFeature -ErrorAction Stop)
+        if ($features.Count -eq 0) { return @{ State = 'error'; Reason = 'Get-WindowsFeature returned no features'; Roles = @() } }
+        $roles = [System.Collections.Generic.List[string]]::new()
+        foreach ($feature in $features) {
+            $installed = $feature.PSObject.Properties['Installed']
+            $name = $feature.PSObject.Properties['Name']
+            if ($null -eq $installed -or $null -eq $name) { return @{ State = 'error'; Reason = 'Get-WindowsFeature output has no Name or Installed'; Roles = @() } }
+            if ($installed.Value -eq $true) { $roles.Add("$($name.Value)") }
+        }
+        @{ State = 'present'; Reason = ''; Roles = @($roles) }
+    } catch {
+        @{ State = 'error'; Reason = "could not read installed roles: $($_.Exception.Message)"; Roles = @() }
+    }
+}
+
+function Get-OpsServerProductType {
+    <#
+    .SYNOPSIS
+    Return the operating system ProductType (1 workstation, 2 domain controller, 3 server), or $null when it could not be read.
+
+    .DESCRIPTION
+    Reads Win32_OperatingSystem, or the ProductType property of the OPSTOOLKIT_TEST_HOSTFACTS fixture
+    (a number, or 'error'). A failed or out-of-range read leaves ProductType $null and says why in Reason.
+    A caller must treat $null as "cannot prove this is a server".
+
+    .OUTPUTS
+    PSCustomObject with ProductType (int or $null), Read (bool) and Reason (string).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param()
+    $probe = Get-OpsServerProductTypeProbe -Fixture (Get-OpsHostFactFixture)
+    [pscustomobject]@{ ProductType = $probe.ProductType; Read = ($probe.State -eq 'present'); Reason = [string]$probe.Reason }
+}
+
+function Get-OpsServerRole {
+    <#
+    .SYNOPSIS
+    Return the installed Windows Server role and feature names, and whether the list could be read.
+
+    .DESCRIPTION
+    Reads Get-WindowsFeature (ServerManager module), or the InstalledRoles property of the
+    OPSTOOLKIT_TEST_HOSTFACTS fixture (an array of names, or 'error'). Read is $false when the module is
+    missing or the call fails; Roles is then empty, which does not mean nothing is installed. A caller
+    must check Read before treating a missing role as absent.
+
+    .OUTPUTS
+    PSCustomObject with Roles (string[]), Read (bool) and Reason (string).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param()
+    $probe = Get-OpsServerRoleProbe -Fixture (Get-OpsHostFactFixture)
+    [pscustomobject]@{ Roles = @($probe.Roles); Read = ($probe.State -eq 'present'); Reason = [string]$probe.Reason }
+}
+
 # One section of the org settings result. Carries only the type's own field, so a stray property
 # in the file (a secret typed in the wrong place) is never copied into a report.
 function New-OpsOrgSection {
@@ -536,4 +635,6 @@ Export-ModuleMember -Function @(
     'Get-OpsHostContext'
     'Get-OpsOrgSettings'
     'Get-OpsPolicyOverrideNote'
+    'Get-OpsServerProductType'
+    'Get-OpsServerRole'
 )

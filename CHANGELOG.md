@@ -5,6 +5,24 @@ Notable changes to the ops-toolkit. Newest first.
 This file starts on 2026-08-15. Earlier history is in the git log; the reorganization
 that produced the current layout is described in the README under "What Changed".
 
+## 2026-12-26
+
+### Added: Windows Server service baseline
+
+- `scripts\it-operations\windows-hardening\Set-WindowsServerServiceBaseline.ps1` disables, on Windows Server only, the
+  system services Microsoft's "Guidance on disabling system services on Windows Server 2016 with Desktop Experience"
+  lists as safe to disable (27 always, plus Print Spooler and Printer Extensions kept on print servers, Spooler also
+  kept on domain controllers, and Windows Audio kept on RDS and AVD session hosts). Touch Keyboard is not in the
+  catalog (the guidance says not to disable it with Desktop Experience) and per-user service templates are out of
+  scope. ProductType 1 or unread refuses the run before any change; an unread role list or session host answer
+  keeps the gated services. A service with a dependent that stays enabled, or one named by `-ExcludeService`, is
+  skipped. The prior startup type is recorded with delayed start read from the `DelayedAutostart` registry value,
+  because `Get-Service` reports delayed start as Automatic; `-Rollback` restores it and starts only services that
+  were running. Same plan, state and rollback contract as the other hardening scripts.
+- `modules\OpsToolkit.Hardening` gained `Get-OpsServerProductType` and `Get-OpsServerRole`, fixture-backed like the
+  other host probes; existing function output is unchanged.
+- Not verified: no Windows Server host was available. Run sheet section 10 lists what to confirm.
+
 ## 2026-12-24
 
 ### Added: service logon account audit

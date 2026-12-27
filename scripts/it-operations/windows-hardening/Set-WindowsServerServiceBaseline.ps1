@@ -267,6 +267,8 @@ function Get-ServiceFact {
             $dependentProperty = $Service.PSObject.Properties['DependentServices']
             if ($null -eq $dependentProperty) { throw 'the service object carries no DependentServices' }
             $dependentList = $dependentProperty.Value
+            # A getter that threw reads as $null here; a readable list is an array, possibly empty.
+            if ($null -eq $dependentList) { throw 'the DependentServices list could not be read' }
         }
         foreach ($dependent in @($dependentList)) {
             if ($null -eq $dependent) { continue }

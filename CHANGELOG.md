@@ -19,6 +19,9 @@ that produced the current layout is described in the README under "What Changed"
   because PowerShell swallows exceptions thrown by property getters even under strict mode, so a service other
   services need could be disabled. It now calls `get_DependentServices()`, whose failure surfaces, and skips the
   service as unread.
+- Review: the model review called one critical, that `get_DependentServices()` returns a nested array. Disproved
+  on a real service (LanmanWorkstation returns `ServiceController[]`, two iterations, matching `DependentServices`);
+  pushed over it on Jon's decision with the override recorded. Its other findings were fixed.
 
 ### Added: Windows Server service baseline
 

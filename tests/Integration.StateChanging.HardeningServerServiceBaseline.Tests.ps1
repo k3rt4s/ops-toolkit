@@ -61,7 +61,7 @@ function Get-Service {
     if (`$global:OpsSvcMode -eq 'error') { throw 'fixture: service control manager unavailable' }
     foreach (`$s in @(`$global:OpsSvcJson | ConvertFrom-Json)) {
         `$throwDeps = (@(`$s.Dependents).Count -eq 1 -and @(`$s.Dependents)[0] -is [string] -and @(`$s.Dependents)[0] -eq '<throw>')
-        `$deps = if (`$throwDeps) { @() } else { @(foreach (`$d in @(`$s.Dependents)) { if (`$null -ne `$d) { [pscustomobject]@{ Name = `$d.Name; StartType = `$d.Start } } }) }
+        `$deps = @(if (-not `$throwDeps) { foreach (`$d in @(`$s.Dependents)) { if (`$null -ne `$d) { [pscustomobject]@{ Name = `$d.Name; StartType = `$d.Start } } } })
         `$o = [pscustomobject]@{ Name = `$s.Name; Status = `$s.Status }
         # A real ServiceController's dependents getter can fail; the script calls get_DependentServices so the failure
         # surfaces, because PowerShell swallows exceptions thrown by property getters.

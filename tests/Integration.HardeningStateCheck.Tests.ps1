@@ -876,7 +876,7 @@ Describe 'ServerServiceBaseline target' {
             $facts = ($factsLine -replace "^.*?= '", '' -replace "'\s*$", '') | ConvertFrom-Json -AsHashtable
             $facts.ProductType = $ProductType
             if ($RolesUnread) { $facts.InstalledRoles = 'error' } else { $facts.InstalledRoles = @($Role) }
-            $hostSetup = "`n$dsregLine`n`$env:OPSTOOLKIT_TEST_HOSTFACTS = '$(ConvertTo-Json -InputObject $facts -Depth 6 -Compress)'`n"
+            $hostSetup = "`n$dsregLine`n`$env:OPSTOOLKIT_TEST_HOSTFACTS = '$((ConvertTo-Json -InputObject $facts -Depth 6 -Compress) -replace "'", "''")'`n"
 
             $json = (ConvertTo-Json -InputObject @($Service | ForEach-Object { $_ }) -Depth 6 -Compress) -replace "'", "''"
             $serviceSetup = @'

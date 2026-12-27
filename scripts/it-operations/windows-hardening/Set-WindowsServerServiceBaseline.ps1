@@ -257,7 +257,20 @@ function Get-ServiceFact {
     $dependents = [System.Collections.Generic.List[pscustomobject]]::new()
     $dependentsRead = $true
     try {
-        foreach ($dependent in @(Get-OpsPropertyValue -InputObject $Service -Name 'DependentServices')) {
+        # PowerShell swallows an exception thrown by a property getter, even under strict mode, and returns $null,
+        # which would read an unreadable dependent list as "no dependents" and disable a service other services
+        # need. Calling the getter method (ServiceController has get_DependentServices) lets the failure surface.
+        $getter = $Service.PSObject.Methods['get_DependentServices']
+        if ($null -ne $getter) {
+            $dependentList = $getter.Invoke()
+        } else {
+            $dependentProperty = $Service.PSObject.Properties['DependentServices']
+            if ($null -eq $dependentProperty) { throw 'the service object carries no DependentServices' }
+            $dependentList = $dependentProperty.Value
+            # A getter that threw reads as $null here; a readable list is an array, possibly empty.
+            if ($null -eq $dependentList) { throw 'the DependentServices list could not be read' }
+        }
+        foreach ($dependent in @($dependentList)) {
             if ($null -eq $dependent) { continue }
             $depName = "$(Get-OpsPropertyValue -InputObject $dependent -Name 'Name')"
             $depStart = $null

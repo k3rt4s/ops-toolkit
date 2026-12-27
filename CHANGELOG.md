@@ -7,6 +7,22 @@ that produced the current layout is described in the README under "What Changed"
 
 ## 2026-12-26
 
+### Added: hardening checker target ServerServiceBaseline
+
+- `Test-WindowsHardeningState.ps1 -Target ServerServiceBaseline` grades the baseline's apply-state JSON: a catalog
+  service that is not installed is Compliant; one the baseline keeps on purpose (Print-Server or RDS-RD-Server role,
+  domain controller, AVD session host, `-ExcludeService`, a dependent that stays enabled) is ReportOnly; one kept
+  because a fact could not be read, and any skip text the checker does not recognise, is Unread. A workstation is a
+  Precondition row (not applicable); an unread ProductType is Unread. The default `-Target` is unchanged.
+- The evidence pack passes the new target, so CFG-01 grades 13 hardening targets.
+- Fixed in `Set-WindowsServerServiceBaseline.ps1`: an unreadable dependent-service list read as "no dependents",
+  because PowerShell swallows exceptions thrown by property getters even under strict mode, so a service other
+  services need could be disabled. It now calls `get_DependentServices()`, whose failure surfaces, and skips the
+  service as unread.
+- Review: the model review called one critical, that `get_DependentServices()` returns a nested array. Disproved
+  on a real service (LanmanWorkstation returns `ServiceController[]`, two iterations, matching `DependentServices`);
+  pushed over it on Jon's decision with the override recorded. Its other findings were fixed.
+
 ### Added: Windows Server service baseline
 
 - `scripts\it-operations\windows-hardening\Set-WindowsServerServiceBaseline.ps1` disables, on Windows Server only, the

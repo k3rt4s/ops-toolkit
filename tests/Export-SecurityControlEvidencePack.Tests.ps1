@@ -61,9 +61,9 @@ Describe 'Security evidence-pack CFG-01 verifier wiring' {
         $accepted = @($validate.Extent.Text | Select-String -Pattern "'([A-Za-z]+)'" -AllMatches |
                 ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } |
                 Where-Object { $_ -in @('SchannelTls', 'Privacy', 'Defender', 'CredentialProtection', 'NetworkProtocol',
-                        'ExploitMitigation', 'AuditLogging', 'RemoteAccess', 'LocalAccount', 'Firewall', 'WdacAudit', 'BitLocker') } |
+                        'ExploitMitigation', 'AuditLogging', 'RemoteAccess', 'LocalAccount', 'Firewall', 'WdacAudit', 'BitLocker', 'ServerServiceBaseline') } |
                 Sort-Object -Unique)
-        $accepted.Count | Should -Be 12
+        $accepted.Count | Should -Be 13
 
         $match = [regex]::Match($script:cfgPackSource, "\`$hardeningTargetArgument = '([^']+)'")
         $match.Success | Should -BeTrue

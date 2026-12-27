@@ -209,8 +209,10 @@ pwsh -NoProfile -Command "& '.\scripts\it-operations\windows-hardening\Test-Wind
 
 The default checks `SchannelTls` and `Privacy` only. Name the hardening-script targets
 (Defender, CredentialProtection, NetworkProtocol, ExploitMitigation, AuditLogging,
-RemoteAccess, LocalAccount, Firewall, WdacAudit, BitLocker) with `-Target`. An unread item
-keeps `Passed` false.
+RemoteAccess, LocalAccount, Firewall, WdacAudit, BitLocker, ServerServiceBaseline) with `-Target`. An unread item
+keeps `Passed` false. ServerServiceBaseline grades a service that is not installed as Compliant and one the
+baseline keeps on purpose (role, domain controller, session host, `-ExcludeService`, a live dependent) as
+ReportOnly; a workstation is not applicable.
 
 Join an applications CSV to an endpoints CSV on agent/endpoint name:
 
